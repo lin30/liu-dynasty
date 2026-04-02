@@ -470,6 +470,7 @@ export async function continueBookDiscussion(emperorMessage) {
   try {
     // 把皇帝的发言添加到消息列表（用 IDLE phase 让它作为顺序消息显示）
     store.addMessage('emperor', emperorMessage, PHASES.IDLE);
+    console.log('[BookClub] emperor message added, total messages:', useStore.getState().messages.length);
 
     // 构建讨论上下文：取最近的消息
     const recentMessages = store.messages.slice(-20); // 最近20条消息
@@ -481,34 +482,46 @@ export async function continueBookDiscussion(emperorMessage) {
       })
       .join('\n\n');
 
+    console.log('[BookClub] discussionContext length:', discussionContext.length);
+
     useStore.getState().setActiveAgents(BOOK_KEYS);
     useStore.getState().incrementRound();
+
+    // 清除上一轮的 completedAgents，否则 markCompleted 无法正确移动
+    useStore.setState({ completedAgents: [] });
 
     // 六方回应（并行，错峰）
     for (const key of BOOK_KEYS) {
       useStore.getState().addMessage(key, '', PHASES.BOOK_DISCUSSION);
     }
+    console.log('[BookClub] empty messages added for', BOOK_KEYS.length, 'agents');
 
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       BOOK_KEYS.map(async (key, index) => {
         await sleep(index * 2500);
         const messages = buildBookDiscussionMessages(key, edict, discussionContext, emperorMessage);
+        console.log('[BookClub] calling streamChat for', key);
         try {
           const result = await streamChat(apiKey, messages, (chunk, full) => {
             updateStreamingMessage(key, full, PHASES.BOOK_DISCUSSION);
           });
+          console.log('[BookClub] streamChat completed for', key, 'length:', result?.length);
           useStore.getState().markCompleted(key);
+          return { key, result };
         } catch (err) {
+          console.error('[BookClub] streamChat failed for', key, err.message);
           updateStreamingMessage(key, `[回应失败: ${err.message}]`, PHASES.BOOK_DISCUSSION);
           useStore.getState().markCompleted(key);
+          return { key, error: err.message };
         }
       })
     );
+    console.log('[BookClub] all settled:', results.map(r => r.status));
 
     useStore.getState().setActiveAgents([]);
     useStore.getState().saveCurrentSession();
   } catch (err) {
-    console.error('Discussion error:', err);
+    console.error('[BookClub] Discussion error:', err);
     useStore.getState().addMessage('error', `讨论中断：${err.message}`, PHASES.BOOK_DISCUSSION);
     useStore.getState().setActiveAgents([]);
     useStore.getState().saveCurrentSession();
