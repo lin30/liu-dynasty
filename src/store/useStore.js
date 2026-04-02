@@ -120,7 +120,7 @@ const useStore = create((set, get) => ({
 
   setMode: (mode) => {
     get().saveCurrentSession();
-    set({ mode, phase: PHASES.IDLE, messages: [], activeAgents: [], completedAgents: [], currentSessionId: null });
+    set({ mode, phase: PHASES.IDLE, messages: [], activeAgents: [], completedAgents: [], currentSessionId: null, isDiscussing: false, discussionRound: 0 });
   },
 
   // 创建新会话

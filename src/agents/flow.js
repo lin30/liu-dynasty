@@ -432,14 +432,15 @@ async function runBookClubFlow(edict) {
 
     // 进入自由讨论阶段（不再自动执行，等待皇帝发言）
     useStore.getState().enterDiscussion();
-    flowRunning = false;
 
   } catch (err) {
     console.error('Book club flow error:', err);
     useStore.getState().addMessage('error', `读书会中断：${err.message}`, useStore.getState().phase);
     useStore.getState().setPhase(PHASES.DONE);
     useStore.getState().setActiveAgents([]);
+  } finally {
     flowRunning = false;
+    useStore.getState().saveCurrentSession();
   }
 }
 
@@ -462,8 +463,8 @@ export async function continueBookDiscussion(emperorMessage) {
   }
 
   try {
-    // 把皇帝的发言添加到消息列表
-    store.addMessage('emperor', emperorMessage, PHASES.BOOK_DISCUSSION);
+    // 把皇帝的发言添加到消息列表（用 IDLE phase 让它作为顺序消息显示）
+    store.addMessage('emperor', emperorMessage, PHASES.IDLE);
 
     // 构建讨论上下文：取最近的消息
     const recentMessages = store.messages.slice(-20); // 最近20条消息
