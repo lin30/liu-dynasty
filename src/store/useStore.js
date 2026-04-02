@@ -167,6 +167,8 @@ const useStore = create((set, get) => ({
       rejectCount: session.rejectCount || 0,
       edict: session.edict || '',
       mode: session.mode || MODES.COURT,
+      isDiscussing: session.isDiscussing || false,
+      discussionRound: session.discussionRound || 0,
     });
   },
 
@@ -183,11 +185,11 @@ const useStore = create((set, get) => ({
 
   // 保存当前会话到 localStorage
   saveCurrentSession: () => {
-    const { currentSessionId, sessions, phase, messages, activeAgents, completedAgents, rejectCount, edict, mode } = get();
+    const { currentSessionId, sessions, phase, messages, activeAgents, completedAgents, rejectCount, edict, mode, isDiscussing, discussionRound } = get();
     if (!currentSessionId) return;
     const updated = sessions.map((s) =>
       s.id === currentSessionId
-        ? { ...s, phase, messages, activeAgents, completedAgents, rejectCount, edict, mode, updatedAt: Date.now() }
+        ? { ...s, phase, messages, activeAgents, completedAgents, rejectCount, edict, mode, isDiscussing, discussionRound, updatedAt: Date.now() }
         : s
     );
     saveSessions(updated);

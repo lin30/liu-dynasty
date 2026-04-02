@@ -445,13 +445,18 @@ async function runBookClubFlow(edict) {
 }
 
 export async function continueBookDiscussion(emperorMessage) {
-  if (flowRunning) return;
+  console.log('[BookClub] continueBookDiscussion called, flowRunning:', flowRunning, 'message:', emperorMessage);
+  if (flowRunning) {
+    console.warn('[BookClub] flowRunning is true, aborting');
+    return;
+  }
   flowRunning = true;
 
   const store = useStore.getState();
   const apiKey = getApiKey();
   const edict = store.edict;
   const { discussionRound } = store;
+  console.log('[BookClub] apiKey exists:', !!apiKey, 'edict:', edict?.slice(0, 20));
 
   // 检查是否是结束指令
   if (emperorMessage.match(/结束|散了吧|到此为止|退朝|stop|结束讨论/)) {
