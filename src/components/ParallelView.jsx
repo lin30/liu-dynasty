@@ -13,10 +13,11 @@ const PARALLEL_PHASE_KEYS = {
 export default function ParallelView() {
   const messages = useStore((s) => s.messages);
 
-  // 从消息本身推断并行阶段，不依赖 store 的当前 phase
-  const parallelPhase = Object.keys(PARALLEL_PHASE_KEYS).find((p) =>
-    messages.some((m) => m.phase === p)
-  );
+  // 从消息推断并行阶段 —— 取最后一个匹配（最新阶段），不是第一个
+  const parallelPhasesInMessages = messages
+    .filter((m) => PARALLEL_PHASE_KEYS[m.phase])
+    .map((m) => m.phase);
+  const parallelPhase = parallelPhasesInMessages[parallelPhasesInMessages.length - 1];
   const agentKeys = PARALLEL_PHASE_KEYS[parallelPhase] || ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 
   const agentMessages = agentKeys.map((key) => {
