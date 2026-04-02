@@ -17,7 +17,7 @@ function getApiKey() {
 
 function getLastMessage(agentKey) {
   const msgs = useStore.getState().messages;
-  const found = msgs.filter((m) => m.agentKey === agentKey);
+  const found = msgs.filter((m) => m.agentKey === agentKey && m.content);
   return found.length > 0 ? found[found.length - 1].content : '';
 }
 
@@ -55,9 +55,10 @@ function parseLiubuTasks(shangshuOutput) {
 
 async function runAgent(agentKey, buildMessages, phase) {
   const apiKey = getApiKey();
-  useStore.getState().setPhase(phase);
-  useStore.getState().setActiveAgents([agentKey]);
-  useStore.getState().addMessage(agentKey, '', phase);
+  const store = useStore.getState();
+  store.setPhase(phase);
+  store.setActiveAgents([agentKey]);
+  store.addMessage(agentKey, '', phase);
 
   const messages = buildMessages();
   const result = await streamChat(apiKey, messages, (chunk, full) => {
@@ -65,6 +66,7 @@ async function runAgent(agentKey, buildMessages, phase) {
   });
 
   useStore.getState().markCompleted(agentKey);
+  useStore.getState().saveCurrentSession();
   return result;
 }
 
@@ -107,15 +109,28 @@ export async function runFlow(edict) {
     useStore.getState().setPhase(PHASES.LIUBU_PARALLEL);
     useStore.getState().setActiveAgents(LIUBU_KEYS);
 
+    // 先为六部创建空消息
+    for (const key of LIUBU_KEYS) {
+      useStore.getState().addMessage(key, '', PHASES.LIUBU_PARALLEL);
+    }
+
     const liubuResults = {};
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       LIUBU_KEYS.map(async (key) => {
         const messages = buildLiubuMessages(key, liubuTasks[key] || shangshuDecide);
-        const result = await streamChat(apiKey, messages, (chunk, full) => {
-          updateStreamingMessage(key, full, PHASES.LIUBU_PARALLEL);
-        });
-        liubuResults[key] = result;
-        useStore.getState().markCompleted(key);
+        try {
+          const result = await streamChat(apiKey, messages, (chunk, full) => {
+            updateStreamingMessage(key, full, PHASES.LIUBU_PARALLEL);
+          });
+          liubuResults[key] = result;
+          useStore.getState().markCompleted(key);
+          return { key, status: 'fulfilled', value: result };
+        } catch (err) {
+          console.error(`${key} failed:`, err);
+          updateStreamingMessage(key, `[执行失败: ${err.message}]`, PHASES.LIUBU_PARALLEL);
+          useStore.getState().markCompleted(key);
+          return { key, status: 'rejected', reason: err };
+        }
       })
     );
 
@@ -129,7 +144,9 @@ export async function runFlow(edict) {
     useStore.getState().setActiveAgents([]);
   } catch (err) {
     console.error('Flow error:', err);
-    useStore.getState().setPhase(PHASES.IDLE);
+    // 把错误信息显示在聊天区
+    useStore.getState().addMessage('error', `朝堂议事中断：${err.message}`, useStore.getState().phase);
+    useStore.getState().setPhase(PHASES.DONE);
     useStore.getState().setActiveAgents([]);
   }
 }
