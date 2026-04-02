@@ -3,6 +3,13 @@ import Memorial from './Memorial';
 import ParallelView from './ParallelView';
 import useStore, { PHASES } from '../store/useStore';
 
+const PARALLEL_PHASES = new Set([
+  PHASES.LIUBU_PARALLEL,
+  PHASES.DEBATE_PANEL,
+  PHASES.EXAM_SCORING,
+  PHASES.ROUND_PARALLEL,
+]);
+
 export default function ChatArea() {
   const messages = useStore((s) => s.messages);
   const phase = useStore((s) => s.phase);
@@ -17,14 +24,14 @@ export default function ChatArea() {
       <div className="flex-1 flex items-center justify-center text-zinc-600">
         <div className="text-center">
           <div className="text-5xl mb-4">🏛️</div>
-          <p className="text-lg">在下方下达圣旨，启动朝堂议事</p>
+          <p className="text-lg">选择模式，在下方输入开始</p>
         </div>
       </div>
     );
   }
 
-  const sequentialMessages = messages.filter((m) => m.phase !== PHASES.LIUBU_PARALLEL);
-  const hasParallel = messages.some((m) => m.phase === PHASES.LIUBU_PARALLEL);
+  const sequentialMessages = messages.filter((m) => !PARALLEL_PHASES.has(m.phase));
+  const hasParallel = messages.some((m) => PARALLEL_PHASES.has(m.phase));
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
