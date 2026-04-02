@@ -1,4 +1,4 @@
-import useStore, { PHASES } from '../store/useStore.js';
+import useStore, { PHASES, MODES } from '../store/useStore.js';
 import { streamChat } from '../api/zhipu.js';
 import { SYSTEM_PROMPTS } from './prompts.js';
 import {
@@ -7,9 +7,23 @@ import {
   buildShangshuDecideMessages,
   buildLiubuMessages,
   buildShangshuSummaryMessages,
+  buildDebateProMessages,
+  buildDebateConMessages,
+  buildDebatePanelMessages,
+  buildDebateVoteMessages,
+  buildExamQuestionMessages,
+  buildExamAnswerMessages,
+  buildExamScorerMessages,
+  buildExamRankMessages,
+  buildRoundOpenMessages,
+  buildRoundParallelMessages,
+  buildRoundVoteMessages,
 } from '../utils/contextBuilder.js';
 
 const LIUBU_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
+const DEBATE_PANEL_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
+const EXAM_SCORER_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu']; // 5个评卷官
+const ROUND_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 
 // 并发锁：防止多个 flow 同时运行
 let flowRunning = false;
@@ -77,7 +91,8 @@ async function runAgent(agentKey, buildMessages, phase) {
   return result;
 }
 
-export async function runFlow(edict) {
+// ===== 朝堂议事（原始模式） =====
+async function runCourtFlow(edict) {
   // 并发锁检查
   if (flowRunning) {
     console.warn('已有朝堂议事在进行中，请等待完成');
@@ -174,5 +189,214 @@ export async function runFlow(edict) {
   } finally {
     flowRunning = false;
     useStore.getState().saveCurrentSession();
+  }
+}
+
+// ===== 辩论模式 =====
+async function runDebateFlow(edict) {
+  if (flowRunning) return;
+  flowRunning = true;
+  useStore.getState().submitEdict(edict);
+  const apiKey = getApiKey();
+
+  try {
+    // Phase 1: 正方立论
+    await runAgent('debate_pro', () => buildDebateProMessages(edict), PHASES.DEBATE_PRO);
+    await sleep(1000);
+
+    // Phase 2: 反方驳论
+    const proText = getLastMessage('debate_pro');
+    await runAgent('debate_con', () => buildDebateConMessages(edict, proText), PHASES.DEBATE_CON);
+    await sleep(1000);
+
+    // Phase 3: 正方再驳
+    const conText = getLastMessage('debate_con');
+    await runAgent('debate_pro', () => buildDebateProMessages(edict, conText), PHASES.DEBATE_PRO2);
+    await sleep(1000);
+
+    // Phase 4: 反方再驳
+    const pro2Text = getLastMessage('debate_pro');
+    // 注意：getLastMessage 获取最后一次，此时有两次 debate_pro 消息，取最后一条
+    await runAgent('debate_con', () => buildDebateConMessages(edict, pro2Text), PHASES.DEBATE_CON2);
+    await sleep(1500);
+
+    // Phase 5: 六方评议（并行）
+    const con2Text = getLastMessage('debate_con');
+    const debateCtx = `正方立论：${proText}\n\n反方驳论：${conText}\n\n正方再驳：${pro2Text}\n\n反方再驳：${con2Text}`;
+
+    useStore.getState().setPhase(PHASES.DEBATE_PANEL);
+    useStore.getState().setActiveAgents(DEBATE_PANEL_KEYS);
+    for (const key of DEBATE_PANEL_KEYS) {
+      useStore.getState().addMessage(key, '', PHASES.DEBATE_PANEL);
+    }
+
+    const panelResults = {};
+    await Promise.allSettled(
+      DEBATE_PANEL_KEYS.map(async (key, index) => {
+        await sleep(index * 2000);
+        const messages = buildDebatePanelMessages(key, debateCtx);
+        try {
+          const result = await streamChat(apiKey, messages, (chunk, full) => {
+            updateStreamingMessage(key, full, PHASES.DEBATE_PANEL);
+          });
+          panelResults[key] = result;
+          useStore.getState().markCompleted(key);
+        } catch (err) {
+          updateStreamingMessage(key, `[执行失败: ${err.message}]`, PHASES.DEBATE_PANEL);
+          useStore.getState().markCompleted(key);
+        }
+      })
+    );
+    useStore.getState().saveCurrentSession();
+    await sleep(2000);
+
+    // Phase 6: 投票裁决
+    await runAgent('debate_mod', () => buildDebateVoteMessages(panelResults), PHASES.DEBATE_VOTE);
+
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+  } catch (err) {
+    console.error('Debate flow error:', err);
+    useStore.getState().addMessage('error', `辩论中断：${err.message}`, useStore.getState().phase);
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+  } finally {
+    flowRunning = false;
+    useStore.getState().saveCurrentSession();
+  }
+}
+
+// ===== 科举模式 =====
+async function runExamFlow(edict) {
+  if (flowRunning) return;
+  flowRunning = true;
+  useStore.getState().submitEdict(edict);
+  const apiKey = getApiKey();
+
+  try {
+    // Phase 1: 主考出题
+    await runAgent('exam_examiner', () => buildExamQuestionMessages(edict), PHASES.EXAM_QUESTION);
+    await sleep(1000);
+
+    // Phase 2: 考生答卷
+    const questions = getLastMessage('exam_examiner');
+    await runAgent('exam_candidate', () => buildExamAnswerMessages(questions), PHASES.EXAM_ANSWER);
+    await sleep(1500);
+
+    // Phase 3: 五官评卷（并行）
+    const answers = getLastMessage('exam_candidate');
+
+    useStore.getState().setPhase(PHASES.EXAM_SCORING);
+    useStore.getState().setActiveAgents(EXAM_SCORER_KEYS);
+    for (const key of EXAM_SCORER_KEYS) {
+      useStore.getState().addMessage(key, '', PHASES.EXAM_SCORING);
+    }
+
+    const scorerResults = {};
+    await Promise.allSettled(
+      EXAM_SCORER_KEYS.map(async (key, index) => {
+        await sleep(index * 2000);
+        const scorerKey = key + '_scorer';
+        const messages = buildExamScorerMessages(scorerKey, questions, answers);
+        try {
+          const result = await streamChat(apiKey, messages, (chunk, full) => {
+            updateStreamingMessage(key, full, PHASES.EXAM_SCORING);
+          });
+          scorerResults[key] = result;
+          useStore.getState().markCompleted(key);
+        } catch (err) {
+          updateStreamingMessage(key, `[执行失败: ${err.message}]`, PHASES.EXAM_SCORING);
+          useStore.getState().markCompleted(key);
+        }
+      })
+    );
+    useStore.getState().saveCurrentSession();
+    await sleep(2000);
+
+    // Phase 4: 综合排名
+    await runAgent('libu2', () => buildExamRankMessages(scorerResults), PHASES.EXAM_RANK);
+
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+  } catch (err) {
+    console.error('Exam flow error:', err);
+    useStore.getState().addMessage('error', `科举中断：${err.message}`, useStore.getState().phase);
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+  } finally {
+    flowRunning = false;
+    useStore.getState().saveCurrentSession();
+  }
+}
+
+// ===== 圆桌模式 =====
+async function runRoundTableFlow(edict) {
+  if (flowRunning) return;
+  flowRunning = true;
+  useStore.getState().submitEdict(edict);
+  const apiKey = getApiKey();
+
+  try {
+    // Phase 1: 主持开场
+    await runAgent('round_mod', () => buildRoundOpenMessages(edict), PHASES.ROUND_OPEN);
+    await sleep(1500);
+
+    // Phase 2: 六方发言（并行）
+    const opening = getLastMessage('round_mod');
+
+    useStore.getState().setPhase(PHASES.ROUND_PARALLEL);
+    useStore.getState().setActiveAgents(ROUND_KEYS);
+    for (const key of ROUND_KEYS) {
+      useStore.getState().addMessage(key, '', PHASES.ROUND_PARALLEL);
+    }
+
+    const roundResults = {};
+    await Promise.allSettled(
+      ROUND_KEYS.map(async (key, index) => {
+        await sleep(index * 2000);
+        const messages = buildRoundParallelMessages(key, edict, opening);
+        try {
+          const result = await streamChat(apiKey, messages, (chunk, full) => {
+            updateStreamingMessage(key, full, PHASES.ROUND_PARALLEL);
+          });
+          roundResults[key] = result;
+          useStore.getState().markCompleted(key);
+        } catch (err) {
+          updateStreamingMessage(key, `[执行失败: ${err.message}]`, PHASES.ROUND_PARALLEL);
+          useStore.getState().markCompleted(key);
+        }
+      })
+    );
+    useStore.getState().saveCurrentSession();
+    await sleep(2000);
+
+    // Phase 3: 投票共识 + 会议纪要
+    await runAgent('round_mod', () => buildRoundVoteMessages(roundResults), PHASES.ROUND_VOTE);
+
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+  } catch (err) {
+    console.error('Round table flow error:', err);
+    useStore.getState().addMessage('error', `圆桌中断：${err.message}`, useStore.getState().phase);
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+  } finally {
+    flowRunning = false;
+    useStore.getState().saveCurrentSession();
+  }
+}
+
+// ===== 路由函数 =====
+export async function runFlow(edict) {
+  const mode = useStore.getState().mode;
+  switch (mode) {
+    case MODES.DEBATE:
+      return runDebateFlow(edict);
+    case MODES.EXAM:
+      return runExamFlow(edict);
+    case MODES.ROUND_TABLE:
+      return runRoundTableFlow(edict);
+    default:
+      return runCourtFlow(edict);
   }
 }

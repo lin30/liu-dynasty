@@ -8,6 +8,50 @@ export const PHASES = {
   LIUBU_PARALLEL: 'liubu_parallel',
   SHANGSHU_SUMMARY: 'shangshu_summary',
   DONE: 'done',
+
+  // 辩论模式
+  DEBATE_PRO: 'debate_pro',
+  DEBATE_CON: 'debate_con',
+  DEBATE_PRO2: 'debate_pro2',
+  DEBATE_CON2: 'debate_con2',
+  DEBATE_PANEL: 'debate_panel',
+  DEBATE_VOTE: 'debate_vote',
+  DEBATE_SUMMARY: 'debate_summary',
+
+  // 科举模式
+  EXAM_QUESTION: 'exam_question',
+  EXAM_ANSWER: 'exam_answer',
+  EXAM_SCORING: 'exam_scoring',
+  EXAM_RANK: 'exam_rank',
+  EXAM_SUMMARY: 'exam_summary',
+
+  // 圆桌模式
+  ROUND_OPEN: 'round_open',
+  ROUND_PARALLEL: 'round_parallel',
+  ROUND_CROSS: 'round_cross',
+  ROUND_VOTE: 'round_vote',
+  ROUND_SUMMARY: 'round_summary',
+};
+
+export const MODES = {
+  COURT: 'court',
+  DEBATE: 'debate',
+  EXAM: 'exam',
+  ROUND_TABLE: 'round_table',
+};
+
+export const MODE_LABELS = {
+  court: '朝堂议事',
+  debate: '辩论赛',
+  exam: '科举考试',
+  round_table: '圆桌会议',
+};
+
+export const MODE_ICONS = {
+  court: '🏛️',
+  debate: '🗣️',
+  exam: '📝',
+  round_table: '🪑',
 };
 
 export const AGENTS = {
@@ -22,6 +66,12 @@ export const AGENTS = {
   hubu: { name: '户部尚书', title: '财务/商业', icon: '💰' },
   gongbu: { name: '工部尚书', title: '技术架构', icon: '🔨' },
   libu2: { name: '吏部尚书', title: '人力/组织', icon: '📋' },
+  debate_pro: { name: '正方辩手', title: '支持立场', icon: '🟢' },
+  debate_con: { name: '反方辩手', title: '反对立场', icon: '🔴' },
+  debate_mod: { name: '辩论主持', title: '控场裁决', icon: '🎙️' },
+  exam_examiner: { name: '主考官', title: '出题评卷', icon: '📝' },
+  exam_candidate: { name: '考生', title: '答题应对', icon: '🎓' },
+  round_mod: { name: '圆桌主持', title: '引导讨论', icon: '🪑' },
 };
 
 // 从 localStorage 加载会话列表
@@ -50,10 +100,16 @@ const useStore = create((set, get) => ({
   completedAgents: [],
   rejectCount: 0,
   edict: '',
+  mode: MODES.COURT,
 
   setApiKey: (key) => {
     localStorage.setItem('liu_api_key', key);
     set({ apiKey: key });
+  },
+
+  setMode: (mode) => {
+    get().saveCurrentSession();
+    set({ mode, phase: PHASES.IDLE, messages: [], activeAgents: [], completedAgents: [], currentSessionId: null });
   },
 
   // 创建新会话
@@ -63,6 +119,7 @@ const useStore = create((set, get) => ({
       id,
       title: edictText.slice(0, 30),
       edict: edictText,
+      mode: get().mode,
       createdAt: Date.now(),
     };
     const sessions = [session, ...get().sessions];
@@ -98,6 +155,7 @@ const useStore = create((set, get) => ({
       completedAgents: session.completedAgents || [],
       rejectCount: session.rejectCount || 0,
       edict: session.edict || '',
+      mode: session.mode || MODES.COURT,
     });
   },
 
@@ -114,11 +172,11 @@ const useStore = create((set, get) => ({
 
   // 保存当前会话到 localStorage
   saveCurrentSession: () => {
-    const { currentSessionId, sessions, phase, messages, activeAgents, completedAgents, rejectCount, edict } = get();
+    const { currentSessionId, sessions, phase, messages, activeAgents, completedAgents, rejectCount, edict, mode } = get();
     if (!currentSessionId) return;
     const updated = sessions.map((s) =>
       s.id === currentSessionId
-        ? { ...s, phase, messages, activeAgents, completedAgents, rejectCount, edict, updatedAt: Date.now() }
+        ? { ...s, phase, messages, activeAgents, completedAgents, rejectCount, edict, mode, updatedAt: Date.now() }
         : s
     );
     saveSessions(updated);
