@@ -10,19 +10,22 @@ const PARALLEL_PHASE_KEYS = {
 
 export default function ParallelView() {
   const messages = useStore((s) => s.messages);
-  const phase = useStore((s) => s.phase);
 
-  const agentKeys = PARALLEL_PHASE_KEYS[phase] || ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
+  // 从消息本身推断并行阶段，不依赖 store 的当前 phase
+  const parallelPhase = Object.keys(PARALLEL_PHASE_KEYS).find((p) =>
+    messages.some((m) => m.phase === p)
+  );
+  const agentKeys = PARALLEL_PHASE_KEYS[parallelPhase] || ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 
   const agentMessages = agentKeys.map((key) => {
-    const msg = messages.filter((m) => m.agentKey === key && PARALLEL_PHASE_KEYS[phase]?.includes(key));
+    const msg = messages.filter((m) => m.agentKey === key && m.phase === parallelPhase);
     return { key, message: msg[msg.length - 1] };
   });
 
   return (
     <div className="grid grid-cols-2 gap-3">
       {agentMessages.map(({ key, message }) => (
-        <Memorial key={key} agentKey={key} content={message?.content || ''} phase={phase} />
+        <Memorial key={key} agentKey={key} content={message?.content || ''} phase={parallelPhase} />
       ))}
     </div>
   );
