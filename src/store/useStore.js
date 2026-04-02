@@ -31,6 +31,11 @@ export const PHASES = {
   ROUND_CROSS: 'round_cross',
   ROUND_VOTE: 'round_vote',
   ROUND_SUMMARY: 'round_summary',
+
+  // 读书会模式
+  BOOK_OPEN: 'book_open',
+  BOOK_ROUND1: 'book_round1',
+  BOOK_DISCUSSION: 'book_discussion',
 };
 
 export const MODES = {
@@ -38,6 +43,7 @@ export const MODES = {
   DEBATE: 'debate',
   EXAM: 'exam',
   ROUND_TABLE: 'round_table',
+  BOOK_CLUB: 'book_club',
 };
 
 export const MODE_LABELS = {
@@ -45,6 +51,7 @@ export const MODE_LABELS = {
   debate: '辩论赛',
   exam: '科举考试',
   round_table: '圆桌会议',
+  book_club: '读书会',
 };
 
 export const MODE_ICONS = {
@@ -52,6 +59,7 @@ export const MODE_ICONS = {
   debate: '🗣️',
   exam: '📝',
   round_table: '🪑',
+  book_club: '📖',
 };
 
 export const AGENTS = {
@@ -72,6 +80,7 @@ export const AGENTS = {
   exam_examiner: { name: '主考官', title: '出题评卷', icon: '📝' },
   exam_candidate: { name: '考生', title: '答题应对', icon: '🎓' },
   round_mod: { name: '圆桌主持', title: '引导讨论', icon: '🪑' },
+  book_mod: { name: '读书会主持', title: '引导讨论', icon: '📖' },
 };
 
 // 从 localStorage 加载会话列表
@@ -101,6 +110,8 @@ const useStore = create((set, get) => ({
   rejectCount: 0,
   edict: '',
   mode: MODES.COURT,
+  discussionRound: 0,       // 当前讨论轮次
+  isDiscussing: false,       // 是否在自由讨论阶段
 
   setApiKey: (key) => {
     localStorage.setItem('liu_api_key', key);
@@ -204,6 +215,10 @@ const useStore = create((set, get) => ({
 
   incrementReject: () => set((s) => ({ rejectCount: s.rejectCount + 1 })),
 
+  enterDiscussion: () => set({ isDiscussing: true, phase: PHASES.BOOK_DISCUSSION }),
+  exitDiscussion: () => set({ isDiscussing: false, phase: PHASES.DONE }),
+  incrementRound: () => set((s) => ({ discussionRound: s.discussionRound + 1 })),
+
   reset: () => {
     get().saveCurrentSession();
     set({
@@ -214,6 +229,8 @@ const useStore = create((set, get) => ({
       rejectCount: 0,
       edict: '',
       currentSessionId: null,
+      discussionRound: 0,
+      isDiscussing: false,
     });
   },
 }));

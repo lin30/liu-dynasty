@@ -132,3 +132,32 @@ export function buildRoundVoteMessages(allOpinions) {
     { role: 'user', content: `以下是所有参与者的发言，请总结共识、分歧，并写出会议纪要：\n\n${text}` },
   ];
 }
+
+// ===== 读书会模式 =====
+import { BOOK_PROMPTS } from '../agents/bookClubPrompts.js';
+
+export function buildBookOpenMessages(bookName) {
+  return [
+    { role: 'system', content: BOOK_PROMPTS.book_mod },
+    { role: 'user', content: `皇帝指定共读的书目：《${bookName}》\n\n请作为主持人开场，介绍这本书的核心议题，引导讨论方向。` },
+  ];
+}
+
+export function buildBookRound1Messages(agentKey, bookName, openingContext) {
+  const promptKey = agentKey + '_book';
+  return [
+    { role: 'system', content: BOOK_PROMPTS[promptKey] || BOOK_PROMPTS.bingbu_book },
+    { role: 'user', content: `共读书目：《${bookName}》\n\n主持人的开场：\n${openingContext}\n\n请从你的角度分享你的读书心得。` },
+  ];
+}
+
+export function buildBookDiscussionMessages(agentKey, bookName, discussionContext, emperorQuestion) {
+  const promptKey = agentKey + '_book';
+  const userContent = emperorQuestion
+    ? `共读书目：《${bookName}》\n\n之前的讨论：\n${discussionContext}\n\n皇帝发问：${emperorQuestion}\n\n请回应皇帝的问题，同时可以延伸或反驳之前其他书友的观点。`
+    : `共读书目：《${bookName}》\n\n之前的讨论：\n${discussionContext}\n\n请针对之前其他书友的观点，继续深入讨论。可以延伸、质疑或补充。`;
+  return [
+    { role: 'system', content: BOOK_PROMPTS[promptKey] || BOOK_PROMPTS.bingbu_book },
+    { role: 'user', content: userContent },
+  ];
+}

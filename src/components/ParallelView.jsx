@@ -6,6 +6,8 @@ const PARALLEL_PHASE_KEYS = {
   [PHASES.DEBATE_PANEL]: ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'],
   [PHASES.EXAM_SCORING]: ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu'],
   [PHASES.ROUND_PARALLEL]: ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'],
+  [PHASES.BOOK_ROUND1]: ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'],
+  [PHASES.BOOK_DISCUSSION]: ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'],
 };
 
 export default function ParallelView() {

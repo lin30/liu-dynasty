@@ -8,6 +8,7 @@ const MODE_LIST = [
   { key: MODES.DEBATE, icon: MODE_ICONS.debate, label: MODE_LABELS.debate },
   { key: MODES.EXAM, icon: MODE_ICONS.exam, label: MODE_LABELS.exam },
   { key: MODES.ROUND_TABLE, icon: MODE_ICONS.round_table, label: MODE_LABELS.round_table },
+  { key: MODES.BOOK_CLUB, icon: MODE_ICONS.book_club, label: MODE_LABELS.book_club },
 ];
 
 export default function Header() {

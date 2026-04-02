@@ -52,6 +52,17 @@ const MODE_MEMBERS = {
     { key: 'gongbu', name: '工部尚书', title: '技术视角', icon: '🔨' },
     { key: 'libu2', name: '吏部尚书', title: '人才视角', icon: '📋' },
   ],
+  [MODES.BOOK_CLUB]: [
+    { key: 'emperor', name: '皇帝', title: '指定书目/提问', icon: '👑' },
+    { key: 'book_mod', name: '读书会主持', title: '引导讨论', icon: '📖' },
+    { key: 'divider', name: '── 书友 ──' },
+    { key: 'bingbu', name: '兵部尚书', title: '行动派', icon: '⚔️' },
+    { key: 'libu', name: '礼部尚书', title: '人文派', icon: '🎭' },
+    { key: 'xingbu', name: '刑部尚书', title: '逻辑派', icon: '⚖️' },
+    { key: 'hubu', name: '户部尚书', title: '务实派', icon: '💰' },
+    { key: 'gongbu', name: '工部尚书', title: '创新派', icon: '🔨' },
+    { key: 'libu2', name: '吏部尚书', title: '组织派', icon: '📋' },
+  ],
 };
 
 export default function Sidebar() {
@@ -97,7 +108,7 @@ export default function Sidebar() {
           <div className="px-4 mb-2 text-xs text-zinc-500 uppercase tracking-wider font-medium">历史记录</div>
           {sessions.map((session) => {
             const sessionMode = session.mode || 'court';
-            const modeIcons = { court: '🏛️', debate: '🗣️', exam: '📝', round_table: '🪑' };
+            const modeIcons = { court: '🏛️', debate: '🗣️', exam: '📝', round_table: '🪑', book_club: '📖' };
             return (
               <div key={session.id} className={`group flex items-start gap-2 px-3 py-2 mx-2 rounded-lg cursor-pointer transition-colors ${currentSessionId === session.id ? 'bg-amber-500/10 border border-amber-500/20' : 'hover:bg-zinc-800/50 border border-transparent'}`} onClick={() => switchSession(session.id)}>
                 <span className="text-sm mt-0.5 shrink-0">{modeIcons[sessionMode] || '📜'}</span>

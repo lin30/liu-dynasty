@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
 import useStore, { PHASES, MODES } from '../store/useStore';
-import { runFlow } from '../agents/flow';
+import { runFlow, continueBookDiscussion } from '../agents/flow';
 
 const MODE_EXAMPLES = {
   [MODES.COURT]: [
@@ -24,6 +24,11 @@ const MODE_EXAMPLES = {
     '人类应该在2050年前实现什么目标',
     '完美的城市应该是什么样的',
   ],
+  [MODES.BOOK_CLUB]: [
+    '《人类简史》',
+    '《三体》',
+    '《苏东坡传》',
+  ],
 };
 
 const MODE_PLACEHOLDERS = {
@@ -31,6 +36,7 @@ const MODE_PLACEHOLDERS = {
   [MODES.DEBATE]: '在此输入辩题...',
   [MODES.EXAM]: '在此输入考试主题...',
   [MODES.ROUND_TABLE]: '在此输入议题...',
+  [MODES.BOOK_CLUB]: '在此输入书名...',
 };
 
 const MODE_BUSY = {
@@ -38,22 +44,31 @@ const MODE_BUSY = {
   [MODES.DEBATE]: '辩论进行中...',
   [MODES.EXAM]: '科举考试中...',
   [MODES.ROUND_TABLE]: '圆桌会议中...',
+  [MODES.BOOK_CLUB]: '读书会进行中...',
 };
 
 export default function InputArea() {
   const [input, setInput] = useState('');
   const phase = useStore((s) => s.phase);
   const mode = useStore((s) => s.mode);
-  const isIdle = phase === PHASES.IDLE || phase === PHASES.DONE;
+  const isDiscussing = useStore((s) => s.isDiscussing);
+  const isIdle = phase === PHASES.IDLE || phase === PHASES.DONE || isDiscussing;
 
   const examples = MODE_EXAMPLES[mode] || MODE_EXAMPLES[MODES.COURT];
-  const placeholder = isIdle ? (MODE_PLACEHOLDERS[mode] || '在此输入...') : (MODE_BUSY[mode] || '进行中...');
+  const placeholder = isDiscussing
+    ? '向书友们提问，或输入"结束讨论"来结束...'
+    : (isIdle ? (MODE_PLACEHOLDERS[mode] || '在此输入...') : (MODE_BUSY[mode] || '进行中...'));
 
   const handleSubmit = () => {
     const text = input.trim();
     if (!text || !isIdle) return;
     setInput('');
-    runFlow(text);
+
+    if (isDiscussing) {
+      continueBookDiscussion(text);
+    } else {
+      runFlow(text);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -65,7 +80,7 @@ export default function InputArea() {
 
   return (
     <div className="border-t border-zinc-800 px-6 py-4 bg-zinc-950/50">
-      {isIdle && (
+      {isIdle && !isDiscussing && (
         <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
           {examples.map((ex) => (
             <button key={ex} onClick={() => setInput(ex)} className="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-400 text-xs hover:bg-zinc-700 hover:text-zinc-300 transition-colors">

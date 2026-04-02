@@ -27,6 +27,11 @@ const MODE_STEPS = {
     { key: PHASES.ROUND_PARALLEL, label: '六方发言', icon: '⚔️' },
     { key: PHASES.ROUND_VOTE, label: '投票共识', icon: '🗳️' },
   ],
+  [MODES.BOOK_CLUB]: [
+    { key: PHASES.BOOK_OPEN, label: '主持开场', icon: '📖' },
+    { key: PHASES.BOOK_ROUND1, label: '首轮心得', icon: '📚' },
+    { key: PHASES.BOOK_DISCUSSION, label: '自由讨论', icon: '💬' },
+  ],
 };
 
 export default function ProgressBar() {

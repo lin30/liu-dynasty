@@ -1,4 +1,4 @@
-import useStore, { PHASES, MODES } from '../store/useStore.js';
+import useStore, { PHASES, MODES, AGENTS } from '../store/useStore.js';
 import { streamChat } from '../api/zhipu.js';
 import { SYSTEM_PROMPTS } from './prompts.js';
 import {
@@ -18,12 +18,16 @@ import {
   buildRoundOpenMessages,
   buildRoundParallelMessages,
   buildRoundVoteMessages,
+  buildBookOpenMessages,
+  buildBookRound1Messages,
+  buildBookDiscussionMessages,
 } from '../utils/contextBuilder.js';
 
 const LIUBU_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 const DEBATE_PANEL_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 const EXAM_SCORER_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu']; // 5个评卷官
 const ROUND_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
+const BOOK_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 
 // 并发锁：防止多个 flow 同时运行
 let flowRunning = false;
@@ -386,6 +390,127 @@ async function runRoundTableFlow(edict) {
   }
 }
 
+// ===== 读书会模式 =====
+async function runBookClubFlow(edict) {
+  if (flowRunning) return;
+  flowRunning = true;
+  useStore.getState().submitEdict(edict);
+  const apiKey = getApiKey();
+
+  try {
+    // Phase 1: 主持人开场
+    await runAgent('book_mod', () => buildBookOpenMessages(edict), PHASES.BOOK_OPEN);
+    await sleep(1500);
+
+    // Phase 2: 六方读书心得（并行）
+    const opening = getLastMessage('book_mod');
+
+    useStore.getState().setPhase(PHASES.BOOK_ROUND1);
+    useStore.getState().setActiveAgents(BOOK_KEYS);
+    for (const key of BOOK_KEYS) {
+      useStore.getState().addMessage(key, '', PHASES.BOOK_ROUND1);
+    }
+
+    const round1Results = {};
+    await Promise.allSettled(
+      BOOK_KEYS.map(async (key, index) => {
+        await sleep(index * 2000);
+        const messages = buildBookRound1Messages(key, edict, opening);
+        try {
+          const result = await streamChat(apiKey, messages, (chunk, full) => {
+            updateStreamingMessage(key, full, PHASES.BOOK_ROUND1);
+          });
+          round1Results[key] = result;
+          useStore.getState().markCompleted(key);
+        } catch (err) {
+          updateStreamingMessage(key, `[执行失败: ${err.message}]`, PHASES.BOOK_ROUND1);
+          useStore.getState().markCompleted(key);
+        }
+      })
+    );
+    useStore.getState().saveCurrentSession();
+
+    // 进入自由讨论阶段（不再自动执行，等待皇帝发言）
+    useStore.getState().enterDiscussion();
+    flowRunning = false;
+
+  } catch (err) {
+    console.error('Book club flow error:', err);
+    useStore.getState().addMessage('error', `读书会中断：${err.message}`, useStore.getState().phase);
+    useStore.getState().setPhase(PHASES.DONE);
+    useStore.getState().setActiveAgents([]);
+    flowRunning = false;
+  }
+}
+
+export async function continueBookDiscussion(emperorMessage) {
+  if (flowRunning) return;
+  flowRunning = true;
+
+  const store = useStore.getState();
+  const apiKey = getApiKey();
+  const edict = store.edict;
+  const { discussionRound } = store;
+
+  // 检查是否是结束指令
+  if (emperorMessage.match(/结束|散了吧|到此为止|退朝|stop|结束讨论/)) {
+    store.addMessage('book_mod', `\n📖 皇帝宣布读书会结束。本次共进行了 ${discussionRound + 1} 轮讨论，感谢各位书友的精彩分享！`, PHASES.BOOK_DISCUSSION);
+    useStore.getState().exitDiscussion();
+    flowRunning = false;
+    useStore.getState().saveCurrentSession();
+    return;
+  }
+
+  try {
+    // 把皇帝的发言添加到消息列表
+    store.addMessage('emperor', emperorMessage, PHASES.BOOK_DISCUSSION);
+
+    // 构建讨论上下文：取最近的消息
+    const recentMessages = store.messages.slice(-20); // 最近20条消息
+    const discussionContext = recentMessages
+      .filter((m) => m.content && m.agentKey !== 'emperor')
+      .map((m) => {
+        const agent = AGENTS[m.agentKey];
+        return `${agent?.name || m.agentKey}：${m.content.slice(0, 500)}`;
+      })
+      .join('\n\n');
+
+    useStore.getState().setActiveAgents(BOOK_KEYS);
+    useStore.getState().incrementRound();
+
+    // 六方回应（并行，错峰）
+    for (const key of BOOK_KEYS) {
+      useStore.getState().addMessage(key, '', PHASES.BOOK_DISCUSSION);
+    }
+
+    await Promise.allSettled(
+      BOOK_KEYS.map(async (key, index) => {
+        await sleep(index * 2500);
+        const messages = buildBookDiscussionMessages(key, edict, discussionContext, emperorMessage);
+        try {
+          const result = await streamChat(apiKey, messages, (chunk, full) => {
+            updateStreamingMessage(key, full, PHASES.BOOK_DISCUSSION);
+          });
+          useStore.getState().markCompleted(key);
+        } catch (err) {
+          updateStreamingMessage(key, `[回应失败: ${err.message}]`, PHASES.BOOK_DISCUSSION);
+          useStore.getState().markCompleted(key);
+        }
+      })
+    );
+
+    useStore.getState().setActiveAgents([]);
+    useStore.getState().saveCurrentSession();
+  } catch (err) {
+    console.error('Discussion error:', err);
+    useStore.getState().addMessage('error', `讨论中断：${err.message}`, PHASES.BOOK_DISCUSSION);
+    useStore.getState().setActiveAgents([]);
+    useStore.getState().saveCurrentSession();
+  } finally {
+    flowRunning = false;
+  }
+}
+
 // ===== 路由函数 =====
 export async function runFlow(edict) {
   const mode = useStore.getState().mode;
@@ -396,6 +521,8 @@ export async function runFlow(edict) {
       return runExamFlow(edict);
     case MODES.ROUND_TABLE:
       return runRoundTableFlow(edict);
+    case MODES.BOOK_CLUB:
+      return runBookClubFlow(edict);
     default:
       return runCourtFlow(edict);
   }
