@@ -11,6 +11,9 @@ import {
 
 const LIUBU_KEYS = ['bingbu', 'libu', 'xingbu', 'hubu', 'gongbu', 'libu2'];
 
+// 并发锁：防止多个 flow 同时运行
+let flowRunning = false;
+
 function getApiKey() {
   return useStore.getState().apiKey;
 }
@@ -53,6 +56,10 @@ function parseLiubuTasks(shangshuOutput) {
   return tasks;
 }
 
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 async function runAgent(agentKey, buildMessages, phase) {
   const apiKey = getApiKey();
   const store = useStore.getState();
@@ -71,6 +78,13 @@ async function runAgent(agentKey, buildMessages, phase) {
 }
 
 export async function runFlow(edict) {
+  // 并发锁检查
+  if (flowRunning) {
+    console.warn('已有朝堂议事在进行中，请等待完成');
+    return;
+  }
+  flowRunning = true;
+
   const store = useStore.getState();
   store.submitEdict(edict);
   const apiKey = getApiKey();
@@ -78,10 +92,12 @@ export async function runFlow(edict) {
   try {
     // Phase 1: 中书省起草
     await runAgent('zhongshu', () => buildZhongshuMessages(edict), PHASES.ZHONGSHU);
+    await sleep(1000); // 间隔1s，避免速率限制
 
     // Phase 2: 门下省审议
     const zhongshuOutput = getLastMessage('zhongshu');
     await runAgent('menxia', () => buildMenxiaMessages(zhongshuOutput), PHASES.MENXIA);
+    await sleep(1000);
 
     // Check if rejected
     const menxiaOutput = getLastMessage('menxia');
@@ -93,16 +109,19 @@ export async function runFlow(edict) {
         { role: 'system', content: SYSTEM_PROMPTS.zhongshu + '\n\n注意：门下侍中已打回你上一版方案，请根据审议意见重新起草。' },
         { role: 'user', content: `原始圣旨：${edict}\n\n门下侍中审议意见：\n${menxiaOutput}\n\n请重新起草三个方案。` },
       ], PHASES.ZHONGSHU);
+      await sleep(1000);
       const newZhongshu = getLastMessage('zhongshu');
       await runAgent('menxia', () => buildMenxiaMessages(newZhongshu), PHASES.MENXIA);
+      await sleep(1000);
     }
 
     // Phase 3: 尚书省决策
     const finalZhongshu = getLastMessage('zhongshu');
     const finalMenxia = getLastMessage('menxia');
     await runAgent('shangshu', () => buildShangshuDecideMessages(finalZhongshu, finalMenxia), PHASES.SHANGSHU_DECIDE);
+    await sleep(1500); // 六部启动前多等一下
 
-    // Phase 4: 六部并行
+    // Phase 4: 六部并行（错峰启动，每个间隔2s）
     const shangshuDecide = getLastMessage('shangshu');
     const liubuTasks = parseLiubuTasks(shangshuDecide);
 
@@ -115,8 +134,10 @@ export async function runFlow(edict) {
     }
 
     const liubuResults = {};
-    const results = await Promise.allSettled(
-      LIUBU_KEYS.map(async (key) => {
+    await Promise.allSettled(
+      LIUBU_KEYS.map(async (key, index) => {
+        // 错峰启动：每个部间隔2秒，避免同时打API
+        await sleep(index * 2000);
         const messages = buildLiubuMessages(key, liubuTasks[key] || shangshuDecide);
         try {
           const result = await streamChat(apiKey, messages, (chunk, full) => {
@@ -134,7 +155,10 @@ export async function runFlow(edict) {
       })
     );
 
+    useStore.getState().saveCurrentSession();
+
     // Phase 5: 尚书省汇总
+    await sleep(2000); // 六部完成后等待一下
     useStore.getState().setPhase(PHASES.SHANGSHU_SUMMARY);
     useStore.getState().setActiveAgents(['shangshu']);
     await runAgent('shangshu', () => buildShangshuSummaryMessages(liubuResults), PHASES.SHANGSHU_SUMMARY);
@@ -144,9 +168,11 @@ export async function runFlow(edict) {
     useStore.getState().setActiveAgents([]);
   } catch (err) {
     console.error('Flow error:', err);
-    // 把错误信息显示在聊天区
     useStore.getState().addMessage('error', `朝堂议事中断：${err.message}`, useStore.getState().phase);
     useStore.getState().setPhase(PHASES.DONE);
     useStore.getState().setActiveAgents([]);
+  } finally {
+    flowRunning = false;
+    useStore.getState().saveCurrentSession();
   }
 }
