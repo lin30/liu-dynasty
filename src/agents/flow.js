@@ -45,7 +45,14 @@ function getLastMessage(agentKey) {
 function updateStreamingMessage(agentKey, fullText, phase) {
   const store = useStore.getState();
   const msgs = [...store.messages];
-  const idx = msgs.findIndex((m) => m.agentKey === agentKey && m.phase === phase);
+  // 用 findLastIndex 更新最后一条匹配的消息（支持同一 agent 多轮同名 phase）
+  let idx = -1;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].agentKey === agentKey && msgs[i].phase === phase) {
+      idx = i;
+      break;
+    }
+  }
   if (idx >= 0) {
     msgs[idx] = { ...msgs[idx], content: fullText };
     useStore.setState({ messages: msgs });
