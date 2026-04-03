@@ -1,16 +1,111 @@
-# React + Vite
+# 刘氏王朝
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+> 三省六部制 × 多Agent协同 × 大模型 — 一个用古代政治智慧驱动的 AI 协作平台
 
-Currently, two official plugins are available:
+## 项目简介
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+灵感来源于中国古代的「三省六部制」，将朝廷议事的流程映射为多 Agent 协同工作模式。用户化身「皇帝」，下达圣旨，由 AI 扮演各司其职的朝廷官员，通过**起草→审议→决策→执行→汇总**的完整流程，输出结构化的高质量结果。
 
-## React Compiler
+基于 **React 19 + Vite + Zustand 5 + Tailwind CSS 4** 构建，纯前端架构，调用智谱 GLM API，无需后端。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 五种模式
 
-## Expanding the ESLint configuration
+### 🏛️ 朝堂议事（经典模式）
+还原完整的三省六部流程：
+1. **中书省** — 起草三个差异化方案
+2. **门下省** — 严格审议，可打回重议（最多2次）
+3. **尚书省** — 综合决策，分派六部任务
+4. **六部并行** — 兵部（竞品分析）、礼部（品牌传播）、刑部（合规法务）、户部（财务商业）、工部（技术架构）、吏部（人力组织）各自执行
+5. **尚书省汇总** — 输出最终 PRD
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### 🗣️ 辩论赛
+正反双方各两轮交锋，六位评委独立评议后投票裁决：
+- 正方立论 → 反方驳论 → 正方再驳 → 反方再驳 → 六方评议 → 裁决
+
+### 📝 科举考试
+主考官出题、考生答卷、五位评卷官独立打分：
+- 主考出题 → 考生答卷 → 五官评卷 → 综合排名
+
+### 🪑 圆桌会议
+主持人引导，六方从各自专业角度发言，最终达成共识：
+- 主持开场 → 六方发言 → 总结纪要
+
+### 📖 读书会
+**交互式模式** — 皇帝可以随时提问、追问，六位书友围绕皇帝的要求展开多轮讨论：
+- 主持开场 → 六方心得 → **自由讨论（皇帝可反复提问，直到宣布结束）**
+
+六位书友各有风格：
+
+| 角色 | 风格 |
+|------|------|
+| ⚔️ 兵部尚书 | 行动派 — 关注实用建议 |
+| 🎭 礼部尚书 | 人文派 — 关注情感与美学 |
+| ⚖️ 刑部尚书 | 逻辑派 — 关注论证严密性 |
+| 💰 户部尚书 | 务实派 — 关注性价比 |
+| 🔨 工部尚书 | 创新派 — 关注新思想跨界 |
+| 📋 吏部尚书 | 组织派 — 关注人与组织发展 |
+
+## 技术特点
+
+- **SSE 流式输出** — 每个 Agent 的回复实时流式展示，如同奏折逐字展开
+- **并行执行 + 错峰调度** — 六部/六方并行调用 API，间隔2秒错峰避免速率限制
+- **重试机制** — 指数退避（2s→4s→8s），自动处理 429 和 5xx 错误
+- **多会话管理** — 历史会话自动保存到 localStorage，可随时切换回看
+- **上下文隔离** — 每个 Agent 只看到自己需要的信息，避免上下文污染
+
+## 快速开始
+
+```bash
+# 安装依赖
+npm install
+
+# 启动开发服务器
+npm run dev
+
+# 构建
+npm run build
+```
+
+启动后在页面输入你的 [智谱 API Key](https://open.bigmodel.cn/) 即可使用。
+
+## 技术栈
+
+| 技术 | 用途 |
+|------|------|
+| React 19 | UI 框架 |
+| Vite | 构建工具 |
+| Zustand 5 | 状态管理 |
+| Tailwind CSS 4 | 样式 |
+| 智谱 GLM API | 大模型调用（SSE 流式） |
+
+## 项目结构
+
+```
+src/
+├── agents/          # Agent 角色定义与 Prompt
+│   ├── prompts.js           # 三省六部 prompt
+│   ├── debatePrompts.js     # 辩论赛 prompt
+│   ├── examPrompts.js       # 科举考试 prompt
+│   ├── roundTablePrompts.js # 圆桌会议 prompt
+│   ├── bookClubPrompts.js   # 读书会 prompt
+│   └── flow.js              # 流程编排引擎
+├── api/
+│   └── zhipu.js             # 智谱 API 调用（SSE + 重试）
+├── components/      # UI 组件
+│   ├── Header.jsx           # 顶部导航 + 模式切换
+│   ├── Sidebar.jsx          # 侧边栏（角色列表 + 会话历史）
+│   ├── ChatArea.jsx         # 主对话区
+│   ├── ParallelView.jsx     # 并行阶段六宫格
+│   ├── Memorial.jsx         # 单条消息卡片
+│   ├── ProgressBar.jsx      # 流程进度条
+│   ├── InputArea.jsx        # 输入区
+│   └── ApiKeyModal.jsx      # API Key 输入
+├── store/
+│   └── useStore.js          # Zustand 全局状态
+└── utils/
+    └── contextBuilder.js    # 消息构建（各模式上下文组装）
+```
+
+## License
+
+MIT
