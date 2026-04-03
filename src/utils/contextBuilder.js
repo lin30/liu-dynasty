@@ -139,7 +139,7 @@ import { BOOK_PROMPTS } from '../agents/bookClubPrompts.js';
 export function buildBookOpenMessages(bookName) {
   return [
     { role: 'system', content: BOOK_PROMPTS.book_mod },
-    { role: 'user', content: `皇帝指定共读的书目：《${bookName}》\n\n请作为主持人开场，介绍这本书的核心议题，引导讨论方向。` },
+    { role: 'user', content: `皇帝口谕：「${bookName}」\n\n请作为主持人开场。注意：皇帝的话可能包含书名和具体要求（如讨论重点、发言方式等），请完整理解并执行。把皇帝的要求转化为对六位书友的明确指引。` },
   ];
 }
 
@@ -147,15 +147,15 @@ export function buildBookRound1Messages(agentKey, bookName, openingContext) {
   const promptKey = agentKey + '_book';
   return [
     { role: 'system', content: BOOK_PROMPTS[promptKey] || BOOK_PROMPTS.bingbu_book },
-    { role: 'user', content: `共读书目：《${bookName}》\n\n主持人的开场：\n${openingContext}\n\n请从你的角度分享你的读书心得。` },
+    { role: 'user', content: `皇帝口谕：「${bookName}」\n\n主持人的开场：\n${openingContext}\n\n请紧扣主持人的指引和皇帝的具体要求，从你的角度分享你的心得。` },
   ];
 }
 
 export function buildBookDiscussionMessages(agentKey, bookName, discussionContext, emperorQuestion) {
   const promptKey = agentKey + '_book';
   const userContent = emperorQuestion
-    ? `共读书目：《${bookName}》\n\n之前的讨论：\n${discussionContext}\n\n皇帝发问：${emperorQuestion}\n\n请回应皇帝的问题，同时可以延伸或反驳之前其他书友的观点。`
-    : `共读书目：《${bookName}》\n\n之前的讨论：\n${discussionContext}\n\n请针对之前其他书友的观点，继续深入讨论。可以延伸、质疑或补充。`;
+    ? `皇帝口谕：「${bookName}」\n\n之前的讨论：\n${discussionContext}\n\n皇帝发问：${emperorQuestion}\n\n请紧扣皇帝的问题回应，同时可以延伸或反驳之前其他书友的观点。`
+    : `皇帝口谕：「${bookName}」\n\n之前的讨论：\n${discussionContext}\n\n请紧扣皇帝的要求，针对之前其他书友的观点继续深入讨论。可以延伸、质疑或补充。`;
   return [
     { role: 'system', content: BOOK_PROMPTS[promptKey] || BOOK_PROMPTS.bingbu_book },
     { role: 'user', content: userContent },
